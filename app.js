@@ -644,10 +644,6 @@
   }
 
   async function fetchDishPhoto(recipeTitle, cuisine = '') {
-    const FALLBACK_PHOTO =
-      'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=900&q=80';
-
-    // Clean up extra words like "Easy", "Best", "15-Minute", or parentheticals
     const cleanTitle = (recipeTitle || '')
       .replace(/\(.*?\)/g, '')
       .replace(/\b(easy|best|authentic|homemade|quick|simple|style|recipe)\b/gi, '')
@@ -660,7 +656,7 @@
       try {
         const apiUrl =
           `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
-          `&gsrsearch=${encodeURIComponent(term)}&gsrlimit=3` +
+          `&gsrsearch=${encodeURIComponent(term)}&gsrlimit=4` +
           `&prop=pageimages&pithumbsize=900&format=json&origin=*`;
 
         const res = await fetch(apiUrl);
@@ -669,7 +665,7 @@
         const pages = Object.values(data?.query?.pages || {}).sort((a, b) => a.index - b.index);
 
         const matchWithImage = pages.find(
-          (p) => p?.thumbnail?.source && !/logo|icon|flag|map|diagram/i.test(p.thumbnail.source)
+          (p) => p?.thumbnail?.source && !/logo|icon|flag|map|diagram|svg/i.test(p.thumbnail.source)
         );
         if (matchWithImage) {
           return matchWithImage.thumbnail.source;
@@ -679,7 +675,20 @@
       }
     }
 
-    return FALLBACK_PHOTO;
+    const text = `${cleanTitle} ${cuisine}`.toLowerCase();
+    if (/chicken|tandoori|tikka|curry|masala|korma/.test(text)) {
+      return 'https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?auto=format&fit=crop&w=1000&q=80';
+    }
+    if (/rajma|chole|dal|lentil|chickpea|bean/.test(text)) {
+      return 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=1000&q=80';
+    }
+    if (/biryani|rice|pulao|noodle|maggi|pasta/.test(text)) {
+      return 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=1000&q=80';
+    }
+    if (/egg|omelet|omelette|roast/.test(text)) {
+      return 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=1000&q=80';
+    }
+    return 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80';
   }
 
   // Import Recipe (YouTube URL / Recipe Link / Raw Text / Scanned Photo)
