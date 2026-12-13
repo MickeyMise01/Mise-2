@@ -30,7 +30,7 @@
   function cleanRecipeTitle(rawTitle, fallback = 'Imported Recipe') {
     const cleaned = String(rawTitle || '')
       .replace(/\(.*?\)/g, '')
-      .replace(/\b(easy|best|authentic|homemade|quick|simple|style|recipe|pantry-friendly|high-concentration|full-spice|butter-bloomed|mom-style|charred|velvety|crispy)\b/gi, '')
+      .replace(/\b(easy|best|authentic|homemade|quick|simple|style|recipe|pantry-friendly|high-concentration|full-spice|butter-bloomed|mom-style|charred|velvety|crispy|spicy|cheesy|creamy|loaded|fluffy|rich|ultimate)\b/gi, '')
       .replace(/\s+/g, ' ')
       .trim();
     return cleaned || fallback;
@@ -653,13 +653,29 @@
 
   async function fetchDishPhoto(recipeTitle, cuisine = '') {
     const cleanTitle = cleanRecipeTitle(recipeTitle, '');
-    const searchTerms = [cleanTitle, `${cleanTitle} ${cuisine}`.trim(), cuisine].filter(Boolean);
+    const words = cleanTitle
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2 && !['with', 'and', 'the', 'for', 'dish', 'bowl', 'fusion'].includes(w));
+
+    const corePair = words.length >= 2 ? words.slice(-2).join(' ') : '';
+    const lastWord = words.length ? words[words.length - 1] : '';
+
+    const searchTerms = [
+      cleanTitle,
+      corePair,
+      lastWord,
+      `${corePair || cleanTitle} ${cuisine}`.trim(),
+      cuisine
+    ]
+      .map((s) => (s || '').trim())
+      .filter((s, idx, arr) => s && arr.indexOf(s) === idx);
 
     for (const term of searchTerms) {
       try {
         const apiUrl =
           `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
-          `&gsrsearch=${encodeURIComponent(term)}&gsrlimit=5` +
+          `&gsrsearch=${encodeURIComponent(term)}&gsrlimit=6` +
           `&prop=pageimages&pithumbsize=900&format=json&origin=*`;
 
         const res = await fetch(apiUrl);
@@ -674,13 +690,25 @@
           return matchWithImage.thumbnail.source;
         }
       } catch (e) {
-        // Ignore network hiccup and try next fallback term
+        // Ignore network hiccup and try next search term
       }
     }
 
     const haystack = `${cleanTitle} ${cuisine}`.toLowerCase();
 
     const PHOTO_BANK = [
+      {
+        re: /\b(maggi|instant noodles|noodles|noodle|ramen|udon|soba|lo mein|chow mein|hakka|pad thai|pho|vermicelli|seviyan)\b/,
+        url: 'https://images.unsplash.com/photo-1612929633738-8fe44f7ec841?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(macaroni|pasta|spaghetti|penne|fettuccine|linguine|rigatoni|macaroni|alfredo|carbonara|bolognese|lasagna|gnocchi|ravioli)\b/,
+        url: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(egg|eggs|egg roast|anda|bhurji|omelet|omelette|frittata|shakshuka|poached|scrambled|deviled)\b/,
+        url: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=1000&q=80'
+      },
       {
         re: /\b(tandoori|tikka|seekh|kebab|kebabs|boti|malai tikka|reshmi|grill|grilled|charred)\b/,
         url: 'https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=1000&q=80'
@@ -694,20 +722,8 @@
         url: 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=1000&q=80'
       },
       {
-        re: /\b(maggi|instant noodles|noodles|noodle|ramen|udon|soba|lo mein|chow mein|hakka|pad thai|pho|vermicelli|seviyan)\b/,
-        url: 'https://images.unsplash.com/photo-1612929633738-8fe44f7ec841?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
         re: /\b(biryani|briyani|pulao|pilaf|jeera rice|fried rice|khichdi|risotto|paella|rice)\b/,
         url: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(pasta|spaghetti|penne|fettuccine|linguine|rigatoni|macaroni|alfredo|carbonara|bolognese|lasagna|gnocchi|ravioli)\b/,
-        url: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(egg|eggs|egg roast|anda|bhurji|omelet|omelette|frittata|shakshuka|poached|scrambled|deviled)\b/,
-        url: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=1000&q=80'
       },
       {
         re: /\b(salmon|fish|tuna|cod|tilapia|shrimp|prawns|prawn|seafood|crab|scallops|mussels)\b/,
