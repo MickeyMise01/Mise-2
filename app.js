@@ -653,47 +653,6 @@
 
   async function fetchDishPhoto(recipeTitle, cuisine = '') {
     const cleanTitle = cleanRecipeTitle(recipeTitle, '');
-    const words = cleanTitle
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length > 2 && !['with', 'and', 'the', 'for', 'dish', 'bowl', 'fusion'].includes(w));
-
-    const corePair = words.length >= 2 ? words.slice(-2).join(' ') : '';
-    const lastWord = words.length ? words[words.length - 1] : '';
-
-    const searchTerms = [
-      cleanTitle,
-      corePair,
-      lastWord,
-      `${corePair || cleanTitle} ${cuisine}`.trim(),
-      cuisine
-    ]
-      .map((s) => (s || '').trim())
-      .filter((s, idx, arr) => s && arr.indexOf(s) === idx);
-
-    for (const term of searchTerms) {
-      try {
-        const apiUrl =
-          `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
-          `&gsrsearch=${encodeURIComponent(term)}&gsrlimit=6` +
-          `&prop=pageimages&pithumbsize=900&format=json&origin=*`;
-
-        const res = await fetch(apiUrl);
-        if (!res.ok) continue;
-        const data = await res.json();
-        const pages = Object.values(data?.query?.pages || {}).sort((a, b) => a.index - b.index);
-
-        const matchWithImage = pages.find(
-          (p) => p?.thumbnail?.source && !/logo|icon|flag|map|diagram|svg|coat_of_arms/i.test(p.thumbnail.source)
-        );
-        if (matchWithImage) {
-          return matchWithImage.thumbnail.source;
-        }
-      } catch (e) {
-        // Ignore network hiccup and try next search term
-      }
-    }
-
     const haystack = `${cleanTitle} ${cuisine}`.toLowerCase();
 
     const PHOTO_BANK = [
@@ -702,7 +661,7 @@
         url: 'https://images.unsplash.com/photo-1612929633738-8fe44f7ec841?auto=format&fit=crop&w=1000&q=80'
       },
       {
-        re: /\b(macaroni|pasta|spaghetti|penne|fettuccine|linguine|rigatoni|macaroni|alfredo|carbonara|bolognese|lasagna|gnocchi|ravioli)\b/,
+        re: /\b(macaroni|pasta|spaghetti|penne|fettuccine|linguine|rigatoni|alfredo|carbonara|bolognese|lasagna|gnocchi|ravioli)\b/,
         url: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=1000&q=80'
       },
       {
@@ -718,7 +677,7 @@
         url: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=1000&q=80'
       },
       {
-        re: /\b(rajma|kidney bean|kidney beans|chole|chana|cholay|chickpea|chickpeas|garbanzo|dal|daal|dhal|lentil|lentils|moong|masoor|toor|arhar|urad|lobia|black eyed peas|stew)\b/,
+        re: /\b(rajma|kidney bean|kidney beans|chole|chana|cholay|chickpea|chickpeas|garbanzo|dal|daal|dhal|lentil|lentils|moong|masoor|toor|arhar|urad|lobia|black eyed peas)\b/,
         url: 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=1000&q=80'
       },
       {
@@ -751,8 +710,34 @@
       }
     ];
 
-    const matched = PHOTO_BANK.find((entry) => entry.re.test(haystack));
-    if (matched) return matched.url;
+    const bankMatch = PHOTO_BANK.find((entry) => entry.re.test(haystack));
+    if (bankMatch) return bankMatch.url;
+
+    const searchTerms = [cleanTitle, `${cleanTitle} ${cuisine}`.trim()].filter(Boolean);
+    const badImageRe = /logo|icon|flag|map|diagram|svg|coat_of_arms|pan|rack|tray|sheet|kitchen|shelf|utensil|cookware|equipment/i;
+
+    for (const term of searchTerms) {
+      try {
+        const apiUrl =
+          `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
+          `&gsrsearch=${encodeURIComponent(term + ' food')}&gsrlimit=5` +
+          `&prop=pageimages&pithumbsize=900&format=json&origin=*`;
+
+        const res = await fetch(apiUrl);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const pages = Object.values(data?.query?.pages || {}).sort((a, b) => a.index - b.index);
+
+        const matchWithImage = pages.find(
+          (p) => p?.thumbnail?.source && !badImageRe.test(p.thumbnail.source) && !badImageRe.test(p.title || '')
+        );
+        if (matchWithImage) {
+          return matchWithImage.thumbnail.source;
+        }
+      } catch (e) {
+        // Ignore network hiccup and try next search term
+      }
+    }
 
     return 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80';
   }
