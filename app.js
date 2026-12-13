@@ -27,6 +27,15 @@
     sun: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>'
   };
 
+  function cleanRecipeTitle(rawTitle, fallback = 'Imported Recipe') {
+    const cleaned = String(rawTitle || '')
+      .replace(/\(.*?\)/g, '')
+      .replace(/\b(easy|best|authentic|homemade|quick|simple|style|recipe|pantry-friendly|high-concentration|full-spice|butter-bloomed|mom-style|charred|velvety|crispy)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return cleaned || fallback;
+  }
+
   function makeRecipe(data) {
     const snapshot = {
       title: data.title,
@@ -51,7 +60,7 @@
   const STARTER_RECIPES = [
     makeRecipe({
       id: 'rec-tandoori',
-      title: 'Charred Tandoori Chicken Thighs',
+      title: 'Tandoori Chicken Thighs',
       cuisine: 'Indian',
       category: 'Dinner',
       prepMin: 20,
@@ -83,7 +92,7 @@
     }),
     makeRecipe({
       id: 'rec-rajma',
-      title: 'Velvety Punjabi Rajma Masala',
+      title: 'Rajma Masala',
       cuisine: 'Indian',
       category: 'Comfort',
       prepMin: 15,
@@ -115,7 +124,7 @@
     }),
     makeRecipe({
       id: 'rec-gnocchi',
-      title: 'Brown Butter & Crispy Sage Gnocchi',
+      title: 'Brown Butter Gnocchi',
       cuisine: 'Italian',
       category: 'Weeknight',
       prepMin: 5,
@@ -142,7 +151,7 @@
     }),
     makeRecipe({
       id: 'rec-salmon',
-      title: 'Crispy Honey-Chili Salmon Bowl',
+      title: 'Honey-Chili Salmon Bowl',
       cuisine: 'Asian Fusion',
       category: 'High Protein',
       prepMin: 10,
@@ -169,11 +178,10 @@
     })
   ];
 
-  
   const NOTEBOOK_RECIPES = [
     makeRecipe({
       id: 'nb-hyderabadi-chicken',
-      title: 'Hyderabadi Chicken (Cashew-Almond Gravy)',
+      title: 'Hyderabadi Chicken',
       cuisine: 'Indian',
       category: 'Dinner',
       prepMin: 20,
@@ -221,7 +229,7 @@
     }),
     makeRecipe({
       id: 'nb-rajma-15x',
-      title: 'Mom-Style Pressure Cooker Rajma (1.5x Masala)',
+      title: 'Pressure Cooker Rajma',
       cuisine: 'Indian',
       category: 'Comfort',
       prepMin: 15,
@@ -258,7 +266,7 @@
     }),
     makeRecipe({
       id: 'nb-cholay',
-      title: 'High-Concentration Lahore-Style Cholay',
+      title: 'Lahori Cholay',
       cuisine: 'Indian / Pakistani',
       category: 'Dinner',
       prepMin: 15,
@@ -299,7 +307,7 @@
     }),
     makeRecipe({
       id: 'nb-egg-ghee-roast',
-      title: 'Pantry-Friendly Egg Ghee Roast',
+      title: 'Egg Ghee Roast',
       cuisine: 'South Indian',
       category: 'High Protein',
       prepMin: 10,
@@ -341,7 +349,7 @@
     }),
     makeRecipe({
       id: 'nb-spicy-maggi',
-      title: 'Full-Spice Butter-Bloomed Maggi',
+      title: 'Maggi Masala',
       cuisine: 'Indian Street Food',
       category: 'Quick Meal',
       prepMin: 2,
@@ -428,7 +436,7 @@
     deferredInstallPrompt: null
   };
 
-    // Auto-merge Gemini Notebook recipes into local storage (non-destructive)
+  // Auto-merge Gemini Notebook recipes into local storage (non-destructive)
   (() => {
     const existingIds = new Set(state.recipes.map((r) => r.id));
     const missing = NOTEBOOK_RECIPES.filter((r) => !existingIds.has(r.id));
@@ -592,10 +600,10 @@
 
   function escapeHtml(str) {
     return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>')
+      .replace(/"/g, '"');
   }
 
   // Unit & Quantity Scaling
@@ -644,19 +652,14 @@
   }
 
   async function fetchDishPhoto(recipeTitle, cuisine = '') {
-    const cleanTitle = (recipeTitle || '')
-      .replace(/\(.*?\)/g, '')
-      .replace(/\b(easy|best|authentic|homemade|quick|simple|style|recipe)\b/gi, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-
+    const cleanTitle = cleanRecipeTitle(recipeTitle, '');
     const searchTerms = [cleanTitle, `${cleanTitle} ${cuisine}`.trim(), cuisine].filter(Boolean);
 
     for (const term of searchTerms) {
       try {
         const apiUrl =
           `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
-          `&gsrsearch=${encodeURIComponent(term)}&gsrlimit=4` +
+          `&gsrsearch=${encodeURIComponent(term)}&gsrlimit=5` +
           `&prop=pageimages&pithumbsize=900&format=json&origin=*`;
 
         const res = await fetch(apiUrl);
@@ -665,7 +668,7 @@
         const pages = Object.values(data?.query?.pages || {}).sort((a, b) => a.index - b.index);
 
         const matchWithImage = pages.find(
-          (p) => p?.thumbnail?.source && !/logo|icon|flag|map|diagram|svg/i.test(p.thumbnail.source)
+          (p) => p?.thumbnail?.source && !/logo|icon|flag|map|diagram|svg|coat_of_arms/i.test(p.thumbnail.source)
         );
         if (matchWithImage) {
           return matchWithImage.thumbnail.source;
@@ -675,19 +678,66 @@
       }
     }
 
-    const text = `${cleanTitle} ${cuisine}`.toLowerCase();
-    if (/chicken|tandoori|tikka|curry|masala|korma/.test(text)) {
-      return 'https://images.unsplash.com/photo-1588166524941-3bf61a9c41db?auto=format&fit=crop&w=1000&q=80';
-    }
-    if (/rajma|chole|dal|lentil|chickpea|bean/.test(text)) {
-      return 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=1000&q=80';
-    }
-    if (/biryani|rice|pulao|noodle|maggi|pasta/.test(text)) {
-      return 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=1000&q=80';
-    }
-    if (/egg|omelet|omelette|roast/.test(text)) {
-      return 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=1000&q=80';
-    }
+    const haystack = `${cleanTitle} ${cuisine}`.toLowerCase();
+
+    const PHOTO_BANK = [
+      {
+        re: /\b(tandoori|tikka|seekh|kebab|kebabs|boti|malai tikka|reshmi|grill|grilled|charred)\b/,
+        url: 'https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(butter chicken|murgh makhani|hyderabadi chicken|chicken curry|chicken masala|korma|chettinad|rogan josh|vindaloo|kadai|karahi|handi|dhaba|chicken)\b/,
+        url: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(rajma|kidney bean|kidney beans|chole|chana|cholay|chickpea|chickpeas|garbanzo|dal|daal|dhal|lentil|lentils|moong|masoor|toor|arhar|urad|lobia|black eyed peas|stew)\b/,
+        url: 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(maggi|instant noodles|noodles|noodle|ramen|udon|soba|lo mein|chow mein|hakka|pad thai|pho|vermicelli|seviyan)\b/,
+        url: 'https://images.unsplash.com/photo-1612929633738-8fe44f7ec841?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(biryani|briyani|pulao|pilaf|jeera rice|fried rice|khichdi|risotto|paella|rice)\b/,
+        url: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(pasta|spaghetti|penne|fettuccine|linguine|rigatoni|macaroni|alfredo|carbonara|bolognese|lasagna|gnocchi|ravioli)\b/,
+        url: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(egg|eggs|egg roast|anda|bhurji|omelet|omelette|frittata|shakshuka|poached|scrambled|deviled)\b/,
+        url: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(salmon|fish|tuna|cod|tilapia|shrimp|prawns|prawn|seafood|crab|scallops|mussels)\b/,
+        url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(paneer|palak paneer|matar paneer|shahi paneer|saag|aloo gobi|aloo|potato|potatoes|baingan|eggplant|bhindi|okra|sabzi|subzi|curry|masala)\b/,
+        url: 'https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(naan|roti|chapati|paratha|parantha|kulcha|puri|poori|bhatura|dosa|idli|bread|flatbread|taco|burrito|wrap|sandwich)\b/,
+        url: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(soup|broth|bisque|chowder|stew|chili|chilli)\b/,
+        url: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(salad|bowl|poke|grain|quinoa|avocado|greens)\b/,
+        url: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=1000&q=80'
+      },
+      {
+        re: /\b(cake|brownie|cookie|cookies|pie|tart|pudding|kheer|gulab jamun|halwa|ice cream|dessert|sweet|chocolate)\b/,
+        url: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=1000&q=80'
+      }
+    ];
+
+    const matched = PHOTO_BANK.find((entry) => entry.re.test(haystack));
+    if (matched) return matched.url;
+
     return 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80';
   }
 
@@ -700,7 +750,7 @@
     const isYouTube = rawInput && /(youtube\.com|youtu\.be)/i.test(rawInput);
     const schemaHint = `Return strictly valid JSON matching:
 {
-  "title": "string",
+  "title": "short clean dish name only (2-4 words, e.g., 'Maggi Masala', 'Butter Chicken', 'Paneer Tikka' — no hype words, cooking methods, or parentheticals)",
   "cuisine": "string",
   "category": "Dinner | Lunch | Breakfast | Comfort | High Protein | Dessert",
   "prepMin": number,
@@ -732,7 +782,7 @@ Translate to clear English if the source is in another language. Use metric weig
         showToast('Saved with local parser — add your free Gemini key in Settings for live video AI');
       }
 
-      const title = parsed.title || 'Imported Recipe';
+      const title = cleanRecipeTitle(parsed.title, 'Imported Recipe');
       const cuisine = parsed.cuisine || 'Home Cooking';
       const dishImageUrl = await fetchDishPhoto(title, cuisine);
 
@@ -772,7 +822,7 @@ Translate to clear English if the source is in another language. Use metric weig
     const isUrl = /^https?:\/\//i.test(text.trim());
     if (isUrl) {
       return {
-        title: text.includes('youtu') ? 'YouTube Video Recipe (Demo)' : 'Web Recipe Import (Demo)',
+        title: text.includes('youtu') ? 'Video Recipe' : 'Web Recipe',
         cuisine: 'Home Kitchen',
         category: 'Dinner',
         prepMin: 15,
@@ -790,7 +840,7 @@ Translate to clear English if the source is in another language. Use metric weig
         ]
       };
     }
-    const title = lines[0]?.slice(0, 60) || 'Pasted Recipe';
+    const title = cleanRecipeTitle(lines[0]?.slice(0, 60), 'Pasted Recipe');
     const ingredients = [];
     const steps = [];
     lines.slice(1).forEach((line) => {
@@ -862,7 +912,7 @@ Return strictly valid JSON:
       if (result.mode === 'update' && result.updatedRecipe) {
         const prevSnapshot = JSON.parse(JSON.stringify(rec));
         Object.assign(rec, {
-          title: result.updatedRecipe.title || rec.title,
+          title: cleanRecipeTitle(result.updatedRecipe.title, rec.title),
           servings: Number(result.updatedRecipe.servings) || rec.servings,
           prepMin: Number(result.updatedRecipe.prepMin) || rec.prepMin,
           cookMin: Number(result.updatedRecipe.cookMin) || rec.cookMin,
@@ -975,7 +1025,7 @@ Give a concise, concrete, execution-ready answer (under 140 words) with exact pr
         });
         state.chefReply = res;
       } else {
-        state.chefReply = `With ${inStock || 'your current pantry'}, you can make Charred Tandoori Chicken Thighs or Velvety Punjabi Rajma Masala right away. Add your free Gemini API key in Settings for live pantry-aware coaching.`;
+        state.chefReply = `With ${inStock || 'your current pantry'}, you can make Tandoori Chicken Thighs or Rajma Masala right away. Add your free Gemini API key in Settings for live pantry-aware coaching.`;
       }
     } catch (err) {
       state.chefReply = err.message || 'Could not reach Gemini API.';
@@ -1243,7 +1293,7 @@ Give a concise, concrete, execution-ready answer (under 140 words) with exact pr
               <h2 class="panel-title">Mise Assistant</h2>
               <p class="assistant-sub">Ask a question or request a change — edits update and save this recipe directly while keeping the original intact.</p>
               <div class="prompt-chips">
-                <button class="prompt-chip" data-quick-prompt="${rec.id}" data-prompt="I only have 500g chicken">500g chicken</button>
+                <button class="prompt-chip" data-quick-prompt="${rec.id}" data-prompt="I only have 575g chicken thighs">575g chicken</button>
                 <button class="prompt-chip" data-quick-prompt="${rec.id}" data-prompt="Make this recipe for two people">Scale for 2</button>
                 <button class="prompt-chip" data-quick-prompt="${rec.id}" data-prompt="Make it higher protein and lighter">Higher protein</button>
                 <button class="prompt-chip" data-quick-prompt="${rec.id}" data-prompt="No oven — adapt for stovetop">Stovetop only</button>
