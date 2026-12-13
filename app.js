@@ -643,6 +643,45 @@
     return jsonMode ? JSON.parse(text) : text;
   }
 
+  async function fetchDishPhoto(recipeTitle, cuisine = '') {
+    const FALLBACK_PHOTO =
+      'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=900&q=80';
+
+    // Clean up extra words like "Easy", "Best", "15-Minute", or parentheticals
+    const cleanTitle = (recipeTitle || '')
+      .replace(/\(.*?\)/g, '')
+      .replace(/\b(easy|best|authentic|homemade|quick|simple|style|recipe)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const searchTerms = [cleanTitle, `${cleanTitle} ${cuisine}`.trim(), cuisine].filter(Boolean);
+
+    for (const term of searchTerms) {
+      try {
+        const apiUrl =
+          `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
+          `&gsrsearch=${encodeURIComponent(term)}&gsrlimit=3` +
+          `&prop=pageimages&pithumbsize=900&format=json&origin=*`;
+
+        const res = await fetch(apiUrl);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const pages = Object.values(data?.query?.pages || {}).sort((a, b) => a.index - b.index);
+
+        const matchWithImage = pages.find(
+          (p) => p?.thumbnail?.source && !/logo|icon|flag|map|diagram/i.test(p.thumbnail.source)
+        );
+        if (matchWithImage) {
+          return matchWithImage.thumbnail.source;
+        }
+      } catch (e) {
+        // Ignore network hiccup and try next fallback term
+      }
+    }
+
+    return FALLBACK_PHOTO;
+  }
+
   // Import Recipe (YouTube URL / Recipe Link / Raw Text / Scanned Photo)
   async function importRecipe({ rawInput, imageBase64, mimeType }) {
     if (!rawInput && !imageBase64) return;
@@ -684,17 +723,21 @@ Translate to clear English if the source is in another language. Use metric weig
         showToast('Saved with local parser — add your free Gemini key in Settings for live video AI');
       }
 
+      const title = parsed.title || 'Imported Recipe';
+      const cuisine = parsed.cuisine || 'Home Cooking';
+      const dishImageUrl = await fetchDishPhoto(title, cuisine);
+
       const newRec = makeRecipe({
         id: 'rec-' + Date.now(),
-        title: parsed.title || 'Imported Recipe',
-        cuisine: parsed.cuisine || 'Home Cooking',
+        title,
+        cuisine,
         category: parsed.category || 'Dinner',
         prepMin: Number(parsed.prepMin) || 15,
         cookMin: Number(parsed.cookMin) || 25,
         servings: Number(parsed.servings) || 2,
         favorite: false,
         sourceUrl: /^https?:\/\//i.test((rawInput || '').trim()) ? rawInput.trim() : '',
-        imageUrl: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80',
+        imageUrl: dishImageUrl,
         description: parsed.description || 'Imported into your Mise kitchen library.',
         ingredients: Array.isArray(parsed.ingredients) && parsed.ingredients.length ? parsed.ingredients : [{ qty: 1, unit: 'whole', item: 'See source notes', note: '' }],
         steps: Array.isArray(parsed.steps) && parsed.steps.length ? parsed.steps : [{ text: 'Follow imported preparation instructions.', timerMin: 0 }]
