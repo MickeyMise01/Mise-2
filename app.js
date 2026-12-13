@@ -600,10 +600,10 @@
 
   function escapeHtml(str) {
     return String(str ?? '')
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
-      .replace(/"/g, '"');
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   // Unit & Quantity Scaling
@@ -651,92 +651,62 @@
     return jsonMode ? JSON.parse(text) : text;
   }
 
-  async function fetchDishPhoto(recipeTitle, cuisine = '') {
-    const cleanTitle = cleanRecipeTitle(recipeTitle, '');
-    const haystack = `${cleanTitle} ${cuisine}`.toLowerCase();
+  function extractYouTubeId(input = '') {
+    const str = String(input || '').trim();
+    const m = str.match(
+      /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i
+    );
+    return m ? m[1] : '';
+  }
 
-    const PHOTO_BANK = [
-      {
-        re: /\b(maggi|instant noodles|noodles|noodle|ramen|udon|soba|lo mein|chow mein|hakka|pad thai|pho|vermicelli|seviyan)\b/,
-        url: 'https://images.unsplash.com/photo-1612929633738-8fe44f7ec841?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(macaroni|pasta|spaghetti|penne|fettuccine|linguine|rigatoni|alfredo|carbonara|bolognese|lasagna|gnocchi|ravioli)\b/,
-        url: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(egg|eggs|egg roast|anda|bhurji|omelet|omelette|frittata|shakshuka|poached|scrambled|deviled)\b/,
-        url: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(tandoori|tikka|seekh|kebab|kebabs|boti|malai tikka|reshmi|grill|grilled|charred)\b/,
-        url: 'https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(butter chicken|murgh makhani|hyderabadi chicken|chicken curry|chicken masala|korma|chettinad|rogan josh|vindaloo|kadai|karahi|handi|dhaba|chicken)\b/,
-        url: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(rajma|kidney bean|kidney beans|chole|chana|cholay|chickpea|chickpeas|garbanzo|dal|daal|dhal|lentil|lentils|moong|masoor|toor|arhar|urad|lobia|black eyed peas)\b/,
-        url: 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(biryani|briyani|pulao|pilaf|jeera rice|fried rice|khichdi|risotto|paella|rice)\b/,
-        url: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(salmon|fish|tuna|cod|tilapia|shrimp|prawns|prawn|seafood|crab|scallops|mussels)\b/,
-        url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(paneer|palak paneer|matar paneer|shahi paneer|saag|aloo gobi|aloo|potato|potatoes|baingan|eggplant|bhindi|okra|sabzi|subzi|curry|masala)\b/,
-        url: 'https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(naan|roti|chapati|paratha|parantha|kulcha|puri|poori|bhatura|dosa|idli|bread|flatbread|taco|burrito|wrap|sandwich)\b/,
-        url: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(soup|broth|bisque|chowder|stew|chili|chilli)\b/,
-        url: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(salad|bowl|poke|grain|quinoa|avocado|greens)\b/,
-        url: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=1000&q=80'
-      },
-      {
-        re: /\b(cake|brownie|cookie|cookies|pie|tart|pudding|kheer|gulab jamun|halwa|ice cream|dessert|sweet|chocolate)\b/,
-        url: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=1000&q=80'
-      }
-    ];
+  function getYouTubeThumbnail(rawInput = '') {
+    const vid = extractYouTubeId(rawInput);
+    return vid ? `https://img.youtube.com/vi/${vid}/hqdefault.jpg` : '';
+  }
 
-    const bankMatch = PHOTO_BANK.find((entry) => entry.re.test(haystack));
-    if (bankMatch) return bankMatch.url;
+  async function generateAiDishImage(title, cuisine = '') {
+    const key = (state.settings.geminiApiKey || '').trim();
+    const imgModel = (state.settings.imageGenModel || '').trim();
+    if (!key || !imgModel) return '';
 
-    const searchTerms = [cleanTitle, `${cleanTitle} ${cuisine}`.trim()].filter(Boolean);
-    const badImageRe = /logo|icon|flag|map|diagram|svg|coat_of_arms|pan|rack|tray|sheet|kitchen|shelf|utensil|cookware|equipment/i;
+    try {
+      const prompt = `Clean editorial food photography of ${title}${cuisine ? ` (${cuisine})` : ''}, plated on ceramic dish, natural lighting, no text or watermarks.`;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(imgModel)}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseModalities: ['IMAGE'] }
+        })
+      });
+      if (!res.ok) return '';
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const imgPart = parts.find((p) => p?.inlineData?.data);
+      if (!imgPart) return '';
+      const mime = imgPart.inlineData.mimeType || 'image/jpeg';
+      return `data:${mime};base64,${imgPart.inlineData.data}`;
+    } catch {
+      return '';
+    }
+  }
 
-    for (const term of searchTerms) {
-      try {
-        const apiUrl =
-          `https://en.wikipedia.org/w/api.php?action=query&generator=search` +
-          `&gsrsearch=${encodeURIComponent(term + ' food')}&gsrlimit=5` +
-          `&prop=pageimages&pithumbsize=900&format=json&origin=*`;
+  async function resolveRecipePhoto({ rawInput, title, cuisine, uploadedImageDataUrl = '' }) {
+    if (uploadedImageDataUrl) return uploadedImageDataUrl;
 
-        const res = await fetch(apiUrl);
-        if (!res.ok) continue;
-        const data = await res.json();
-        const pages = Object.values(data?.query?.pages || {}).sort((a, b) => a.index - b.index);
+    const mode = state.settings.imageSourceMode || 'auto';
+    if (mode === 'ai') {
+      const aiImg = await generateAiDishImage(title, cuisine);
+      if (aiImg) return aiImg;
+    }
 
-        const matchWithImage = pages.find(
-          (p) => p?.thumbnail?.source && !badImageRe.test(p.thumbnail.source) && !badImageRe.test(p.title || '')
-        );
-        if (matchWithImage) {
-          return matchWithImage.thumbnail.source;
-        }
-      } catch (e) {
-        // Ignore network hiccup and try next search term
-      }
+    const ytThumb = getYouTubeThumbnail(rawInput);
+    if (ytThumb) return ytThumb;
+
+    if (mode === 'auto') {
+      const aiImg = await generateAiDishImage(title, cuisine);
+      if (aiImg) return aiImg;
     }
 
     return 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1000&q=80';
@@ -785,7 +755,15 @@ Translate to clear English if the source is in another language. Use metric weig
 
       const title = cleanRecipeTitle(parsed.title, 'Imported Recipe');
       const cuisine = parsed.cuisine || 'Home Cooking';
-      const dishImageUrl = await fetchDishPhoto(title, cuisine);
+      const uploadedDataUrl = imageBase64
+        ? `data:${mimeType || 'image/jpeg'};base64,${imageBase64}`
+        : '';
+      const dishImageUrl = await resolveRecipePhoto({
+        rawInput,
+        title,
+        cuisine,
+        uploadedImageDataUrl: uploadedDataUrl
+      });
 
       const newRec = makeRecipe({
         id: 'rec-' + Date.now(),
@@ -1204,6 +1182,8 @@ Give a concise, concrete, execution-ready answer (under 140 words) with exact pr
           <div class="detail-actions">
             <button class="btn-primary" data-start-cook="${rec.id}">${ICONS.play}<span>Start Cooking</span></button>
             <button class="btn-secondary" data-focus-assistant="${rec.id}">${ICONS.spark}<span>Customize with AI</span></button>
+            <button class="btn-secondary" data-change-photo="${rec.id}">${ICONS.upload}<span>Upload Photo</span></button>
+            <input type="file" id="recipe-photo-input-${rec.id}" accept="image/*" hidden />
             <button class="btn-secondary" data-toggle-fav="${rec.id}">
               ${rec.favorite ? ICONS.heartFill : ICONS.heart}
               <span>${rec.favorite ? 'Saved' : 'Favorite'}</span>
@@ -1526,6 +1506,8 @@ Give a concise, concrete, execution-ready answer (under 140 words) with exact pr
     }
 
     if (state.modal === 'settings') {
+      const currentMode = state.settings.imageSourceMode || 'auto';
+      const currentImgModel = state.settings.imageGenModel || '';
       root.innerHTML = `
         <div class="modal-backdrop" id="modal-close-bg">
           <div class="modal-card">
@@ -1538,6 +1520,21 @@ Give a concise, concrete, execution-ready answer (under 140 words) with exact pr
               <label class="field-label">Gemini API Key (stored only on this device)</label>
               <input id="set-api-key" class="text-input" type="password" placeholder="AIza..." value="${escapeHtml(state.settings.geminiApiKey || '')}" />
               <p style="font-size:12px;color:var(--text-muted);margin:6px 0 0;">Free key from aistudio.google.com enables live YouTube transcription, photo scanning, and AI recipe edits.</p>
+            </div>
+
+            <div style="margin-bottom:16px;">
+              <label class="field-label">Recipe Image Source</label>
+              <select id="set-img-mode" class="text-input">
+                <option value="auto" ${currentMode === 'auto' ? 'selected' : ''}>Auto (YouTube Thumbnail, then AI if enabled)</option>
+                <option value="video" ${currentMode === 'video' ? 'selected' : ''}>YouTube Video Thumbnail Only</option>
+                <option value="ai" ${currentMode === 'ai' ? 'selected' : ''}>AI Generated Image (requires image model &amp; billing)</option>
+                <option value="upload" ${currentMode === 'upload' ? 'selected' : ''}>Manual Upload / Fallback Only</option>
+              </select>
+            </div>
+
+            <div style="margin-bottom:16px;">
+              <label class="field-label">Optional AI Image Model ID (leave blank to avoid paid image calls)</label>
+              <input id="set-img-model" class="text-input" type="text" placeholder="e.g., gemini-2.5-flash-image" value="${escapeHtml(currentImgModel)}" />
             </div>
 
             <div style="margin-bottom:16px;">
@@ -1823,6 +1820,31 @@ Give a concise, concrete, execution-ready answer (under 140 words) with exact pr
       };
     });
 
+    // Manual photo upload on any recipe
+    document.querySelectorAll('[data-change-photo]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.dataset.changePhoto;
+        const inp = document.getElementById(`recipe-photo-input-${id}`);
+        if (!inp) return;
+        inp.onchange = (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const rec = state.recipes.find((r) => r.id === id);
+            if (rec) {
+              rec.imageUrl = String(reader.result);
+              saveJSON(STORAGE_KEYS.recipes, state.recipes);
+              render();
+              showToast('Recipe photo updated');
+            }
+          };
+          reader.readAsDataURL(file);
+        };
+        inp.click();
+      };
+    });
+
     // Back from detail
     const backBtn = document.getElementById('back-from-detail');
     if (backBtn) backBtn.onclick = () => { state.activeRecipeId = null; render(); };
@@ -1978,6 +2000,8 @@ Give a concise, concrete, execution-ready answer (under 140 words) with exact pr
     const saveSet = document.getElementById('save-settings-btn');
     if (saveSet) saveSet.onclick = () => {
       state.settings.geminiApiKey = document.getElementById('set-api-key').value.trim();
+      state.settings.imageSourceMode = document.getElementById('set-img-mode')?.value || 'auto';
+      state.settings.imageGenModel = (document.getElementById('set-img-model')?.value || '').trim();
       saveJSON(STORAGE_KEYS.settings, state.settings);
       close();
       showToast('Settings saved locally');
