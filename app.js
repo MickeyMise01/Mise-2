@@ -622,11 +622,12 @@
   async function callGemini({ parts, jsonMode = false }) {
     const key = (state.settings.geminiApiKey || '').trim();
     if (!key) return null;
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent?key=${encodeURIComponent(key)}`;
     const body = {
-      contents: [{ role: 'user', parts }],
-      generationConfig: jsonMode ? { responseMimeType: 'application/json', temperature: 0.3 } : { temperature: 0.4 }
+     contents: [{ role: 'user', parts }],
+     generationConfig: jsonMode ? { responseMimeType: 'application/json' } : {}
     };
+
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
