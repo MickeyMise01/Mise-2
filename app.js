@@ -618,7 +618,7 @@
     return { qtyStr: str, unitStr: u };
   }
 
-  // Gemini API Helper (2.5 Flash)
+  // Gemini API Helper (Gemini 4 Hydrogen)
   async function callGemini({ parts, jsonMode = false }) {
     const key = (state.settings.geminiApiKey || '').trim();
     if (!key) return null;
@@ -627,7 +627,6 @@
       contents: [{ role: 'user', parts }],
       generationConfig: jsonMode ? { responseMimeType: 'application/json' } : {}
     };
-
 
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -639,7 +638,8 @@
       throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 140)}`);
     }
     const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const text = rawText.replace(/^```json\s*|\s*```$/g, '').trim();
     return jsonMode ? JSON.parse(text) : text;
   }
 
